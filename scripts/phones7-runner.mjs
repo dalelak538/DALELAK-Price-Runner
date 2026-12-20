@@ -84,10 +84,25 @@ for (const item of results) {
   if (!previous || (previous.isSourcePriceStale && !item.isSourcePriceStale)) deduped.set(key, item);
 }
 const records = [...deduped.values()].sort((a, b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug));
+const countryStatus = Object.fromEntries(COUNTRIES.map(country => {
+  const countryRecords = records.filter(record => record.countryCode === country.code);
+  const validPriceRecords = countryRecords.filter(record => record.currency === country.currency && Number.isFinite(record.priceMin) && Number.isFinite(record.priceMax));
+  if (!countryRecords.length) errors.push({ phase: "validation", countryCode: country.code, error: "NO_COUNTRY_RECORDS" });
+  else if (!validPriceRecords.length) errors.push({ phase: "validation", countryCode: country.code, error: "NO_VALID_MARKET_PRICES" });
+  return [country.code, {
+    records: countryRecords.length,
+    validPriceRecords: validPriceRecords.length,
+    staleRecords: countryRecords.filter(record => record.isSourcePriceStale).length,
+    complete: countryRecords.length > 0 && validPriceRecords.length > 0 &&
+      !errors.some(error => error.countryCode === country.code) &&
+      !warnings.some(warning => warning.countryCode === country.code)
+  }];
+}));
 const summary = {
   startedAt, finishedAt: new Date().toISOString(), source: ORIGIN, countries: COUNTRIES.map(c => c.code),
   records: records.length,
   byCountry: Object.fromEntries(COUNTRIES.map(c => [c.code, records.filter(r => r.countryCode === c.code).length])),
+  countryStatus,
   staleRecords: records.filter(r => r.isSourcePriceStale).length,
   rangeRecords: records.filter(r => r.isRange).length,
   ambiguousVariants: records.filter(r => r.variantAmbiguous).length,
