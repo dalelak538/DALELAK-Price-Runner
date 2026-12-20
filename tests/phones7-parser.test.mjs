@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseBrandOptions, parseBrandListing } from "../scripts/phones7/parser.mjs";
+const AE={code:"AE",path:"uae",currency:"AED",rootSlug:"phones-prices-in-uae"};
+const SA={code:"SA",path:"sa",currency:"SAR",rootSlug:"phones-prices-in-saudi-arabia"};
+const card=(title,slug,price,currency,variant)=>'<article class="aps-products"><h2 class="entry-title"><a href="https://phones7.com/'+slug+'/">'+title+'</a></h2><p class="phshpr55"><strong>'+price+'</strong><span class="ostcurrency">'+currency+'</span></p><p>'+variant+'</p></article>';
+test("discovers brands from the country dropdown and excludes root/tablet options",()=>{
+ const html='<select id="cat" class="phs7-postform"><option value="-1">Choose</option><option value="phones-prices-in-uae">All phones</option><option value="samsung">Samsung</option><option value="xiaomi">Xiaomi</option><option value="tablets">Tablets</option></select>';
+ assert.deepEqual(parseBrandOptions(html,"https://phones7.com/uae/phones-prices-in-uae/",AE).map(x=>x.brandSlug),["samsung","xiaomi"]);
+});
+test("fails closed when the expected dropdown is absent",()=>assert.throws(()=>parseBrandOptions("<main>none</main>","https://phones7.com/uae/phones-prices-in-uae/",AE),/SELECTOR_NOT_FOUND/));
+test("parses a market price range and concrete variant",()=>{
+ const x=parseBrandListing(card("Galaxy A57","galaxy-a57","من 1395 إلى 2399","درهم اماراتي","متوسط سعر السوق 8 جيجا رام - 256 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
+ assert.equal(x.priceMin,1395);assert.equal(x.priceMax,2399);assert.equal(x.currency,"AED");assert.equal(x.ramGb,8);assert.equal(x.storageGb,256);
+});
+test("selects Saudi regional RAM and rejects other currency",()=>{
+ const x=parseBrandListing(card("A27","a27","16900","جنيه مصري","متوسط سعر السوق 6 السعودية / 8 باقي الدول جيجا رام - 128 جيجا ذاكرة داخلية"),"https://phones7.com/sa/samsung/",SA).products[0];
+ assert.equal(x.ramGb,6);assert.equal(x.priceMin,null);assert.equal(x.currency,null);
+});
+test("does not guess ambiguous RAM/storage",()=>{
+ const x=parseBrandListing(card("A57","a57","1395","درهم اماراتي","متوسط سعر السوق 8 أو 12 جيجا رام - 128 أو 256 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
+ assert.equal(x.ramGb,null);assert.equal(x.storageGb,null);assert.equal(x.variantAmbiguous,true);
+});
+test("marks stale prices and ignores external product links",()=>{
+ const stale=parseBrandListing(card("M14","m14","339","درهم اماراتي","السعر قديم غير محدث 4 جيجا رام - 64 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
+ assert.equal(stale.isSourcePriceStale,true);
+ assert.equal(parseBrandListing('<article class="aps-products"><h2 class="entry-title"><a href="https://evil.test/p">Phone</a></h2></article>',"https://phones7.com/uae/samsung/",AE).products.length,0);
+});

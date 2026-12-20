@@ -1,0 +1,15 @@
+{
+  "name": "dalelak-phones7-price-runner",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "engines": { "node": ">=22 <23" },
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/phones7-runner.mjs",
+    "check": "node --check scripts/phones7-runner.mjs"
+  },
+  "dependencies": {
+    "cheerio": "1.2.0"
+  }
+}
