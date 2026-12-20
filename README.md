@@ -14,7 +14,7 @@ Outputs: `output/phones7_market_prices.json` and `output/run-summary.json`.
 The daily GitHub Actions workflow runs at 02:17 UTC and can also be started manually. It uploads JSON artifacts for 14 days and does not commit generated data.
 
 ## Collection and safety
-- Discovers brand listing pages from Phones7 public country price sitemaps.
+- Discovers each market's brands from its country landing-page dropdown (`select#cat`, preferring `select#cat.phs7-postform`), then follows the brand listing pagination.
 - Parses `article.aps-products`, `p.phshpr strong` / `p.phshpr55 strong`, and `span.ostcurrency`.
 - Preserves single prices and ranges, rejects cross-market currencies, marks stale prices, and does not guess ambiguous RAM/storage.
 - Checks `robots.txt` (fails closed if unavailable except HTTP 404/410), uses sequential requests at a minimum 2.5-second interval, and honors `Retry-After` for bounded transient retries.
