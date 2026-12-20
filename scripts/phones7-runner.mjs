@@ -95,7 +95,7 @@ const summary = {
   complete: errors.length === 0 && warnings.length === 0
 };
 await fs.mkdir(outputDir, { recursive: true });
-await fs.writeFile(path.join(outputDir, "phones7_market_prices.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, records }, null, 2) + "\\n");
-await fs.writeFile(path.join(outputDir, "run-summary.json"), JSON.stringify(summary, null, 2) + "\\n");
+await fs.writeFile(path.join(outputDir, "phones7_market_prices.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, records }, null, 2) + "\n");
+await fs.writeFile(path.join(outputDir, "run-summary.json"), JSON.stringify(summary, null, 2) + "\n");
 console.log(JSON.stringify(summary, null, 2));
 if (!records.length || errors.length || warnings.length) process.exitCode = 1;
