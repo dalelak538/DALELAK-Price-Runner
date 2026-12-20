@@ -14,7 +14,7 @@ let client;
 const get = url => client.get(url);
 function isHardStop(error) { return /403|429|ROBOTS_DISALLOW/.test(String(error)); }
 function nextPageUrl(html, currentUrl, pageNumber) {
-  const $ = cheerio.load(html), base = new URL(currentUrl).pathname.replace(/\\/+$/, "");
+  const $ = cheerio.load(html), base = new URL(currentUrl).pathname.replace(/\/+$/, "");
   const expected = base + "/page/" + pageNumber + "/";
   let found = null;
   $("a[href]").each((_, node) => {
