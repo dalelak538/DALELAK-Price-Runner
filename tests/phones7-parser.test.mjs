@@ -23,7 +23,7 @@ test("does not guess ambiguous RAM/storage",()=>{
 });
 test("marks stale prices and ignores external product links",()=>{
  const stale=parseBrandListing(card("M14","m14","339","درهم اماراتي","السعر قديم غير محدث 4 جيجا رام - 64 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
- assert.equal(stale.isSourcePriceStale,true);
+ assert.equal(stale.isSourcePriceStale,true,JSON.stringify(stale));
  assert.equal(parseBrandListing('<article class="aps-products"><h2 class="entry-title"><a href="https://evil.test/p">Phone</a></h2></article>',"https://phones7.com/uae/samsung/",AE).products.length,0);
 });
 
