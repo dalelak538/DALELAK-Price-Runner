@@ -15,8 +15,8 @@ export function parseBrandOptions(html, rootUrl, country) {
   const rootSlug = country.rootSlug;
   const brands = new Map();
   select.find("option").each((_, option) => {
-    const slug = String($(option).attr("value") || "").trim().replace(/^\\/+|\\/+$/g, "").toLowerCase();
-    const label = $(option).text().replace(/\\s+/g, " ").trim();
+    const slug = String($(option).attr("value") || "").trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+    const label = $(option).text().replace(/\s+/g, " ").trim();
     if (!slug || slug === "-1" || slug === rootSlug) return;
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return;
     if (/(^|[-_])(ipad|tablets?)([-_]|$)/i.test(slug) || slug.includes("tablet") || slug.includes("ipad")) return;
