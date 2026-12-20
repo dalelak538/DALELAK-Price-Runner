@@ -3,11 +3,13 @@
   "version": "1.0.0",
   "private": false,
   "type": "module",
-  "engines": { "node": ">=22 <23" },
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
     "test": "node --test",
     "start": "node scripts/phones7-runner.mjs",
-    "check": "node --check scripts/phones7-runner.mjs"
+    "check": "node --check scripts/phones7-runner.mjs && node --check scripts/phones7/parser.mjs && node --check tests/phones7-parser.test.mjs"
   },
   "dependencies": {
     "cheerio": "1.2.0"
