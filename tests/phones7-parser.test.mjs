@@ -26,3 +26,5 @@ test("marks stale prices and ignores external product links",()=>{
  assert.equal(stale.isSourcePriceStale,true);
  assert.equal(parseBrandListing('<article class="aps-products"><h2 class="entry-title"><a href="https://evil.test/p">Phone</a></h2></article>',"https://phones7.com/uae/samsung/",AE).products.length,0);
 });
+
+test("preserves decimal prices instead of concatenating digits",()=>{\n const x=parseBrandListing(card("Phone","phone","1,299.99","درهم اماراتي","متوسط سعر السوق 8 جيجا رام - 256 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];\n assert.equal(x.priceMin,1299.99);assert.equal(x.priceMax,1299.99);\n});\n
