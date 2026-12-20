@@ -1,5 +1,8 @@
 name: Phones7 daily market-price collection
 on:
+  push:
+    branches:
+      - feat/phones7-daily-runner
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
