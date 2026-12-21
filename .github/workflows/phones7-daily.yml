@@ -28,6 +28,14 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - run: npm test
+      - name: Verify production Turso credentials
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          test -n "$TURSO_DATABASE_URL" || { echo "::error::Missing repository secret TURSO_DATABASE_URL"; exit 1; }
+          test -n "$TURSO_AUTH_TOKEN" || { echo "::error::Missing repository secret TURSO_AUTH_TOKEN"; exit 1; }
+          echo "Production Turso credentials are configured."
       - name: Collect Egypt, Saudi Arabia and UAE prices
         run: npm start
         env:
