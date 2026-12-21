@@ -3,7 +3,7 @@ import path from "node:path";
 import * as cheerio from "cheerio";
 import { ORIGIN, COUNTRIES } from "./phones7/config.mjs";
 import { createClient } from "./phones7/network.mjs";
-import { parseBrandOptions, parseBrandListing } from "./phones7/parser.mjs";
+import { parseBrandOptions, parseBrandListing, findNextPageUrl } from "./phones7/parser.mjs";
 
 const outputDir = path.resolve(process.env.OUTPUT_DIR || "output");
 const delayMs = Math.max(2500, Number.parseInt(process.env.PHONES7_DELAY_MS || "2500", 10) || 2500);
@@ -13,19 +13,7 @@ const errors = [], warnings = [], results = [];
 let client;
 const get = url => client.get(url);
 function isHardStop(error) { return /403|429|ROBOTS_DISALLOW/.test(String(error)); }
-function nextPageUrl(html, currentUrl, pageNumber) {
-  const $ = cheerio.load(html), base = new URL(currentUrl).pathname.replace(/\/+$/, "");
-  const expected = base + "/page/" + pageNumber + "/";
-  let found = null;
-  $("a[href]").each((_, node) => {
-    try {
-      const u = new URL($(node).attr("href"), currentUrl);
-      if (u.protocol === "https:" && u.hostname === "phones7.com" && u.pathname === expected && !u.search) found = u.toString();
-    } catch {}
-  });
-  return found;
-}
-
+const nextPageUrl = findNextPageUrl;
 try {
   client = await createClient(delayMs);
   for (const country of COUNTRIES) {
