@@ -1,21 +1,25 @@
-name: Phones7 legacy parser validation (no scheduled production sync)
+name: Phones7 daily collection and Turso price sync
 on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
-  workflow_dispatch:
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/phones7-daily.yml"
 permissions:
   contents: read
 concurrency:
-  group: phones7-parser-validation
+  group: phones7-daily-production-sync
   cancel-in-progress: false
 jobs:
-  validate:
+  collect-and-sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -24,3 +28,19 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - run: npm test
+      - name: Collect Egypt, Saudi Arabia and UAE prices
+        run: npm start
+        env:
+          PHONES7_DELAY_MS: "2500"
+      - name: Update matched prices in production Turso
+        run: npm run sync:db
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: phones7-market-prices-${{ github.run_id }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 14
