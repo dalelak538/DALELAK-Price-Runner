@@ -185,6 +185,7 @@ export function parsePhoneMarketDetail(html, detailUrl, country) {
   if (!path.startsWith(MARKET_PAGE_PATH[country.code])) throw Error("PHONE_DETAIL_OUTSIDE_COUNTRY");
   const title = $("h1").first().text().replace(/\s+/g, " ").trim() || $("title").first().text().trim();
   const bodyText = $("body").text().replace(/\s+/g, " ").trim();
+  if (!title || (!MARKET_CURRENCY[country.code].test(bodyText) && !/no prices|لا يوجد اسعار|لا توجد اسعار/i.test(bodyText))) throw Error("PHONE_DETAIL_CONTENT_NOT_RECOGNIZED");
   const historyLinks = $('a[href*="/pricehistory/"]').toArray();
   const offers = [];
   const seen = new Set();
