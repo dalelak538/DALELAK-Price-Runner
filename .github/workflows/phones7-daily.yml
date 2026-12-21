@@ -2,6 +2,7 @@ name: Phones7 daily market-price collection
 on:
   push:
     branches:
+      - main
       - feat/phones7-daily-runner
   pull_request:
     branches:
@@ -24,6 +25,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --no-audit --no-fund
+      - run: npm run check
       - run: npm test
       - run: npm start
         env:
