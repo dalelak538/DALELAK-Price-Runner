@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - feat/phones7-daily-runner
-      - feat/phones7-full-market-catalog
   pull_request:
     branches:
       - main
