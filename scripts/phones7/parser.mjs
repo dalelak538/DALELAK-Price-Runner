@@ -177,3 +177,69 @@ export function parseMarketPriceIndex(html, pageUrl, country) {
   const pageNums = paginationLinks.map(p => Number(p.match(/\\/page\\/(\\d+)\\//)?.[1])).filter(Number.isFinite);
   return { phones, offers: phones.flatMap(p => p.offers), pageNumber: Number(new URL(pageUrl).pathname.match(/\\/page\\/(\\d+)\\//)?.[1] || 1), maxLinkedPage: pageNums.length ? Math.max(...pageNums) : null };
 }
+
+
+export function parsePhoneMarketDetail(html, detailUrl, country) {
+  const $ = cheerio.load(html);
+  const path = new URL(detailUrl).pathname;
+  if (!path.startsWith(MARKET_PAGE_PATH[country.code])) throw Error("PHONE_DETAIL_OUTSIDE_COUNTRY");
+  const title = $("h1").first().text().replace(/\\s+/g, " ").trim() || $("title").first().text().trim();
+  const bodyText = $("body").text().replace(/\\s+/g, " ").trim();
+  const historyLinks = $('a[href*="/pricehistory/"]').toArray();
+  const offers = [];
+  const seen = new Set();
+  for (const historyNode of historyLinks) {
+    const historyUrl = trustedMarketUrl($(historyNode).attr("href"), detailUrl);
+    if (!historyUrl || seen.has(historyUrl)) continue;
+    seen.add(historyUrl);
+    let priceNode = $(historyNode).parent();
+    let priceText = priceNode.text().replace(/\\s+/g, " ").trim();
+    for (let depth = 0; depth < 8 && priceNode.length; depth++) {
+      if (MARKET_CURRENCY[country.code].test(priceText)) break;
+      priceNode = priceNode.parent();
+      priceText = priceNode.text().replace(/\\s+/g, " ").trim();
+    }
+    const parsedPrice = marketPrice(priceText, country);
+    if (!parsedPrice.price) continue;
+
+    let variantNode = priceNode;
+    let variantText = variantNode.text().replace(/\\s+/g, " ").trim();
+    for (let depth = 0; depth < 8 && variantNode.length; depth++) {
+      const hasRam = /(?:ram|الرام)\\s*[:：]?\\s*\\d/i.test(variantText);
+      const hasStorage = /(?:internal memory|storage|الذاكرة الداخلية|الذاكرة)\\s*[:：]?\\s*\\d/i.test(variantText);
+      if (hasRam && hasStorage) break;
+      variantNode = variantNode.parent();
+      variantText = variantNode.text().replace(/\\s+/g, " ").trim();
+    }
+    const variant = marketVariant(variantText);
+    const storeAnchor = priceNode.find("a[href]").toArray().map(n => $(n)).find(a => {
+      const u = trustedMarketUrl(a.attr("href"), detailUrl);
+      return u && u !== historyUrl && !u.includes("/pricehistory/") && !productSlugFromMarketUrl(u, country);
+    });
+    const storeUrl = storeAnchor ? trustedMarketUrl(storeAnchor.attr("href"), detailUrl) : null;
+    const storeName = storeAnchor ? storeAnchor.text().replace(/\\s+/g, " ").trim().replace(/^(?:اذهب\\s+لمتجر|go\\s+to)\\s*/i, "") : null;
+    const variantKey = [variant.ramGb || "", variant.storageGb || "", variant.color || ""].join("|");
+    offers.push({
+      countryCode: country.code, sourceSlug: path.split("/").filter(Boolean).at(-1),
+      sourceTitle: title, sourceUrl: detailUrl, variantKey, ...variant,
+      storeName: storeName || null, storeUrl, priceHistoryUrl: historyUrl,
+      price: parsedPrice.price, previousPrice: parsedPrice.previousPrice,
+      currency: country.currency, offerText: priceText, priceFreshnessStatus: "unverified"
+    });
+  }
+  const versions = [];
+  $("h2").each((_, node) => {
+    const text = $(node).parent().text().replace(/\\s+/g, " ").trim();
+    if (/(?:ram|الرام)\\s*[:：]?\\s*\\d/i.test(text) && /(?:internal memory|storage|الذاكرة الداخلية|الذاكرة)\\s*[:：]?\\s*\\d/i.test(text)) {
+      const v = marketVariant(text);
+      versions.push({ ...v, label: text.slice(0, 500) });
+    }
+  });
+  const uniqueVersions = [...new Map(versions.map(v => [[v.ramGb,v.storageGb,v.color].join("|"),v])).values()];
+  return {
+    title, detailUrl, countryCode: country.code,
+    priceUpdateWarning: /prices? (?:are )?not updated|الاسعار? غير محدث|الأسعار? غير محدث|السعر قديم/i.test(bodyText),
+    noStoreOffersMessage: /no prices? from stores|لا يوجد اسعار من المتاجر|لا توجد اسعار من المتاجر/i.test(bodyText),
+    variants: uniqueVersions, offers
+  };
+}
