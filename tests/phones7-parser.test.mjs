@@ -21,11 +21,11 @@ test("does not guess ambiguous RAM/storage",()=>{
  const x=parseBrandListing(card("A57","a57","1395","درهم اماراتي","متوسط سعر السوق 8 أو 12 جيجا رام - 128 أو 256 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
  assert.equal(x.ramGb,null);assert.equal(x.storageGb,null);assert.equal(x.variantAmbiguous,true);
 });
-test("marks stale prices and ignores external product links",()=>{
+test("marks explicit stale labels and leaves unlabeled prices unverified",()=>{
  const stale=parseBrandListing(card("M14","m14","339","درهم اماراتي","السعر قديم غير محدث 4 جيجا رام - 64 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
  assert.equal(stale.isSourcePriceStale,true);
  const fresh=parseBrandListing(card("A57","a57","1399","درهم اماراتي","متوسط سعر السوق 8 جيجا رام - 256 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
- assert.equal(fresh.isSourcePriceStale,false);
+ assert.equal(fresh.isSourcePriceStale,null);
  assert.equal(parseBrandListing('<article class="aps-products"><h2 class="entry-title"><a href="https://evil.test/p">Phone</a></h2></article>',"https://phones7.com/uae/samsung/",AE).products.length,0);
 });
 
