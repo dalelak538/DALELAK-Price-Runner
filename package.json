@@ -9,7 +9,7 @@
   "scripts": {
     "test": "node --test",
     "start": "node scripts/phones7-runner.mjs",
-    "check": "node --check scripts/phones7-runner.mjs && node --check scripts/phones7/parser.mjs && node --check tests/phones7-parser.test.mjs",
+    "check": "node --check scripts/phones7-runner.mjs && node --check scripts/sync-turso.mjs && node --check scripts/phones7/parser.mjs && node --check tests/phones7-parser.test.mjs",
     "sync:db": "node scripts/sync-turso.mjs"
   },
   "dependencies": {
