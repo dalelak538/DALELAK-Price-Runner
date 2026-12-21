@@ -75,12 +75,18 @@ const records = [...deduped.values()].sort((a, b) => a.countryCode.localeCompare
 const countryStatus = Object.fromEntries(COUNTRIES.map(country => {
   const countryRecords = records.filter(record => record.countryCode === country.code);
   const validPriceRecords = countryRecords.filter(record => record.currency === country.currency && Number.isFinite(record.priceMin) && Number.isFinite(record.priceMax));
+  const freshPriceRecords = validPriceRecords.filter(record => !record.isSourcePriceStale).length;
+  const staleRecords = countryRecords.filter(record => record.isSourcePriceStale).length;
+  const freshnessRatePct = validPriceRecords.length ? Number((freshPriceRecords / validPriceRecords.length * 100).toFixed(1)) : 0;
   if (!countryRecords.length) errors.push({ phase: "validation", countryCode: country.code, error: "NO_COUNTRY_RECORDS" });
   else if (!validPriceRecords.length) errors.push({ phase: "validation", countryCode: country.code, error: "NO_VALID_MARKET_PRICES" });
   return [country.code, {
     records: countryRecords.length,
     validPriceRecords: validPriceRecords.length,
-    staleRecords: countryRecords.filter(record => record.isSourcePriceStale).length,
+    freshPriceRecords,
+    staleRecords,
+    freshnessRatePct,
+    freshnessStatus: staleRecords ? (freshPriceRecords ? "degraded" : "blocked") : "fresh",
     complete: countryRecords.length > 0 && validPriceRecords.length > 0 &&
       !errors.some(error => error.countryCode === country.code) &&
       !warnings.some(warning => warning.countryCode === country.code)
@@ -91,7 +97,12 @@ const summary = {
   records: records.length,
   byCountry: Object.fromEntries(COUNTRIES.map(c => [c.code, records.filter(r => r.countryCode === c.code).length])),
   countryStatus,
+  freshPriceRecords: records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax) && !r.isSourcePriceStale).length,
   staleRecords: records.filter(r => r.isSourcePriceStale).length,
+  freshnessRatePct: records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax)).length
+    ? Number((records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax) && !r.isSourcePriceStale).length / records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax)).length * 100).toFixed(1))
+    : 0,
+  freshnessStatus: records.some(r => r.isSourcePriceStale) ? "degraded" : "fresh",
   rangeRecords: records.filter(r => r.isRange).length,
   ambiguousVariants: records.filter(r => r.variantAmbiguous).length,
   errors, warnings,
