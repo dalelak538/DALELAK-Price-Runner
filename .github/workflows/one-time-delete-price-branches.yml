@@ -1,0 +1,30 @@
+name: One-time cleanup of obsolete price-runner branches
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/one-time-delete-price-branches.yml
+permissions:
+  contents: write
+jobs:
+  delete-obsolete-branches:
+    if: github.event.head_commit.message != 'chore: remove one-time branch cleanup workflow'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete every non-main branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for branch in \
+            feat/phones7-daily-runner \
+            feat/phones7-full-market-catalog \
+            fix/phones7-stale-debug \
+            fix/phones7-stale-price-validation \
+            fix/phones7-variant-text-safe
+          do
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}"
+            echo "Deleted ${branch}"
+          done
