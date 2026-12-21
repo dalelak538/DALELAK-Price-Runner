@@ -69,24 +69,23 @@ const deduped = new Map();
 for (const item of results) {
   const key = item.countryCode + "|" + item.sourceSlug;
   const previous = deduped.get(key);
-  if (!previous || (previous.isSourcePriceStale && !item.isSourcePriceStale)) deduped.set(key, item);
+  if (!previous || (previous.isSourcePriceStale === true && item.isSourcePriceStale !== true)) deduped.set(key, item);
 }
 const records = [...deduped.values()].sort((a, b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug));
 const countryStatus = Object.fromEntries(COUNTRIES.map(country => {
   const countryRecords = records.filter(record => record.countryCode === country.code);
   const validPriceRecords = countryRecords.filter(record => record.currency === country.currency && Number.isFinite(record.priceMin) && Number.isFinite(record.priceMax));
-  const freshPriceRecords = validPriceRecords.filter(record => !record.isSourcePriceStale).length;
-  const staleRecords = countryRecords.filter(record => record.isSourcePriceStale).length;
-  const freshnessRatePct = validPriceRecords.length ? Number((freshPriceRecords / validPriceRecords.length * 100).toFixed(1)) : 0;
+  const staleLabelRecords = validPriceRecords.filter(record => record.isSourcePriceStale === true).length;
+  const unverifiedPriceRecords = validPriceRecords.filter(record => record.isSourcePriceStale === null).length;
   if (!countryRecords.length) errors.push({ phase: "validation", countryCode: country.code, error: "NO_COUNTRY_RECORDS" });
   else if (!validPriceRecords.length) errors.push({ phase: "validation", countryCode: country.code, error: "NO_VALID_MARKET_PRICES" });
   return [country.code, {
     records: countryRecords.length,
     validPriceRecords: validPriceRecords.length,
-    freshPriceRecords,
-    staleRecords,
-    freshnessRatePct,
-    freshnessStatus: staleRecords ? (freshPriceRecords ? "degraded" : "blocked") : "fresh",
+    staleLabelRecords,
+    unverifiedPriceRecords,
+    priceFreshnessStatus: "unverified",
+    sourceStaleLabelStatus: staleLabelRecords ? "stale_labels_detected" : "no_stale_label_detected",
     complete: countryRecords.length > 0 && validPriceRecords.length > 0 &&
       !errors.some(error => error.countryCode === country.code) &&
       !warnings.some(warning => warning.countryCode === country.code)
@@ -97,12 +96,9 @@ const summary = {
   records: records.length,
   byCountry: Object.fromEntries(COUNTRIES.map(c => [c.code, records.filter(r => r.countryCode === c.code).length])),
   countryStatus,
-  freshPriceRecords: records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax) && !r.isSourcePriceStale).length,
-  staleRecords: records.filter(r => r.isSourcePriceStale).length,
-  freshnessRatePct: records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax)).length
-    ? Number((records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax) && !r.isSourcePriceStale).length / records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax)).length * 100).toFixed(1))
-    : 0,
-  freshnessStatus: records.some(r => r.isSourcePriceStale) ? "degraded" : "fresh",
+  staleLabelRecords: records.filter(r => r.isSourcePriceStale === true).length,
+  unverifiedPriceRecords: records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax) && r.isSourcePriceStale === null).length,
+  priceFreshnessStatus: "unverified",
   rangeRecords: records.filter(r => r.isRange).length,
   ambiguousVariants: records.filter(r => r.variantAmbiguous).length,
   errors, warnings,
