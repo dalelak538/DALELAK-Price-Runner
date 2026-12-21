@@ -125,19 +125,26 @@ for (const item of results) {
   if (!previous || (previous.isSourcePriceStale === true && item.isSourcePriceStale !== true)) deduped.set(key, item);
 }
 const records = [...deduped.values()].sort((a, b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug));
+const detailMap = new Map(phoneDetails.map(p => [p.countryCode + "|" + p.sourceSlug, p]));
 const phoneMap = new Map();
-for (const phone of marketPhones) {
-  const key = phone.countryCode + "|" + phone.sourceSlug;
-  const prior = phoneMap.get(key);
-  if (!prior || phone.offerCount > prior.offerCount) phoneMap.set(key, phone);
+for (const phone of marketPhones) phoneMap.set(phone.countryCode + "|" + phone.sourceSlug, phone);
+for (const record of records) {
+  const country = COUNTRIES.find(c => c.code === record.countryCode);
+  const key = record.countryCode + "|" + record.sourceSlug;
+  const detail = detailMap.get(key);
+  const prior = phoneMap.get(key) || {};
+  const detailUrl = ORIGIN + "/" + country.path + "/prices/" + record.sourceSlug + country.priceSuffix + "/";
+  phoneMap.set(key, { ...prior, countryCode: record.countryCode, sourceSlug: record.sourceSlug, sourceTitle: prior.sourceTitle || record.sourceTitle, sourceUrl: prior.sourceUrl || detailUrl, brandSlug: record.brandSlug, sourceListingUrl: record.listingUrl, hasStoreOffers: Boolean(detail && detail.offers && detail.offers.length), offerCount: detail ? detail.offers.length : (prior.offerCount || 0), detailStatus: detail ? detail.detailStatus : "not_attempted", catalogStatus: detail && detail.offers.length ? "offers_found" : detail && detail.noStoreOffersMessage ? "no_store_offers" : detail && detail.detailStatus === "fetched" ? "no_offer_found" : "detail_unavailable" });
 }
 const allMarketPhones = [...phoneMap.values()].sort((a,b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug));
 const offerMap = new Map();
-for (const offer of marketOffers) {
+const detailPhoneKeys = new Set(detailOffers.map(o => o.countryCode + "|" + o.sourceSlug));
+for (const offer of detailOffers) {
   const key = [offer.countryCode, offer.sourceSlug, offer.variantKey, offer.storeUrl || offer.storeName || "", offer.priceHistoryUrl].join("|");
   if (!offerMap.has(key)) offerMap.set(key, offer);
 }
-for (const offer of detailOffers) {
+for (const offer of marketOffers) {
+  if (detailPhoneKeys.has(offer.countryCode + "|" + offer.sourceSlug)) continue;
   const key = [offer.countryCode, offer.sourceSlug, offer.variantKey, offer.storeUrl || offer.storeName || "", offer.priceHistoryUrl].join("|");
   if (!offerMap.has(key)) offerMap.set(key, offer);
 }
