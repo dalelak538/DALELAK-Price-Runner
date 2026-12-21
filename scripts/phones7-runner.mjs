@@ -3,13 +3,13 @@ import path from "node:path";
 import * as cheerio from "cheerio";
 import { ORIGIN, COUNTRIES } from "./phones7/config.mjs";
 import { createClient } from "./phones7/network.mjs";
-import { parseBrandOptions, parseBrandListing, findNextPageUrl, parseMarketPriceIndex, findNextMarketPageUrl } from "./phones7/parser.mjs";
+import { parseBrandOptions, parseBrandListing, findNextPageUrl, parseMarketPriceIndex, findNextMarketPageUrl, parsePhoneMarketDetail } from "./phones7/parser.mjs";
 
 const outputDir = path.resolve(process.env.OUTPUT_DIR || "output");
 const delayMs = Math.max(2500, Number.parseInt(process.env.PHONES7_DELAY_MS || "2500", 10) || 2500);
 const maxBrands = Math.max(0, Number.parseInt(process.env.PHONES7_MAX_BRANDS_PER_COUNTRY || "0", 10) || 0);
 const startedAt = new Date().toISOString();
-const errors = [], warnings = [], results = [], marketPhones = [], marketOffers = [];
+const errors = [], warnings = [], results = [], marketPhones = [], marketOffers = [], phoneDetails = [], detailOffers = [];
 let client;
 const get = url => client.get(url);
 function isHardStop(error) { return /403|429|ROBOTS_DISALLOW/.test(String(error)); }
@@ -81,6 +81,38 @@ try {
       console.log(JSON.stringify({ country: country.code, brand: brand.brandSlug, pages, declaredCount, totalPages, complete }));
     }
   }
+  const targetMap = new Map();
+  for (const item of results) {
+    const country = COUNTRIES.find(c => c.code === item.countryCode);
+    if (!country) continue;
+    const key = item.countryCode + "|" + item.sourceSlug;
+    if (!targetMap.has(key)) {
+      const indexed = marketPhones.find(p => p.countryCode === item.countryCode && p.sourceSlug === item.sourceSlug);
+      const detailUrl = indexed ? indexed.sourceUrl : ORIGIN + "/" + country.path + "/prices/" + item.sourceSlug + country.priceSuffix + "/";
+      targetMap.set(key, { country, sourceSlug: item.sourceSlug, detailUrl });
+    }
+  }
+  for (const phone of marketPhones) {
+    const country = COUNTRIES.find(c => c.code === phone.countryCode);
+    const key = phone.countryCode + "|" + phone.sourceSlug;
+    if (country && !targetMap.has(key)) targetMap.set(key, { country, sourceSlug: phone.sourceSlug, detailUrl: phone.sourceUrl });
+  }
+  console.log("[runner] Crawling individual phone price pages: " + targetMap.size);
+  let detailNumber = 0;
+  for (const target of targetMap.values()) {
+    try {
+      const html = await get(target.detailUrl);
+      const parsed = parsePhoneMarketDetail(html, target.detailUrl, target.country);
+      phoneDetails.push({ ...parsed, sourceSlug: target.sourceSlug, detailStatus: "fetched" });
+      detailOffers.push(...parsed.offers.map(offer => ({ ...offer, sourceSlug: target.sourceSlug })));
+    } catch (error) {
+      phoneDetails.push({ countryCode: target.country.code, sourceSlug: target.sourceSlug, detailUrl: target.detailUrl, detailStatus: "failed", error: String(error), variants: [], offers: [] });
+      warnings.push({ countryCode: target.country.code, phase: "phone_detail", sourceSlug: target.sourceSlug, error: String(error) });
+      if (isHardStop(error)) throw error;
+    }
+    detailNumber++;
+    if (detailNumber % 25 === 0) console.log(JSON.stringify({ phase: "phone_detail", processed: detailNumber, total: targetMap.size, offers: detailOffers.length }));
+  }
 } catch (error) {
   errors.push({ phase: "fatal", error: String(error) });
   console.error("[runner] stopped:", String(error));
@@ -102,6 +134,10 @@ for (const phone of marketPhones) {
 const allMarketPhones = [...phoneMap.values()].sort((a,b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug));
 const offerMap = new Map();
 for (const offer of marketOffers) {
+  const key = [offer.countryCode, offer.sourceSlug, offer.variantKey, offer.storeUrl || offer.storeName || "", offer.priceHistoryUrl].join("|");
+  if (!offerMap.has(key)) offerMap.set(key, offer);
+}
+for (const offer of detailOffers) {
   const key = [offer.countryCode, offer.sourceSlug, offer.variantKey, offer.storeUrl || offer.storeName || "", offer.priceHistoryUrl].join("|");
   if (!offerMap.has(key)) offerMap.set(key, offer);
 }
@@ -130,6 +166,13 @@ const summary = {
   records: records.length,
   byCountry: Object.fromEntries(COUNTRIES.map(c => [c.code, records.filter(r => r.countryCode === c.code).length])),
   countryStatus,
+  phoneDetails: {
+    attempted: phoneDetails.length,
+    fetched: phoneDetails.filter(p => p.detailStatus === "fetched").length,
+    failed: phoneDetails.filter(p => p.detailStatus !== "fetched").length,
+    variants: phoneDetails.reduce((n,p) => n + (p.variants ? p.variants.length : 0), 0),
+    offersFromDetailPages: detailOffers.length
+  },
   marketIndex: {
     phones: allMarketPhones.length,
     offers: allMarketOffers.length,
@@ -152,6 +195,7 @@ await fs.mkdir(outputDir, { recursive: true });
 await fs.writeFile(path.join(outputDir, "phones7_market_prices.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, records }, null, 2) + "\n");
 await fs.writeFile(path.join(outputDir, "phones7_market_catalog.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, phones: allMarketPhones }, null, 2) + "\n");
 await fs.writeFile(path.join(outputDir, "phones7_market_offers.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, offers: allMarketOffers }, null, 2) + "\n");
+await fs.writeFile(path.join(outputDir, "phones7_phone_details.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, phones: phoneDetails }, null, 2) + "\n");
 await fs.writeFile(path.join(outputDir, "run-summary.json"), JSON.stringify(summary, null, 2) + "\n");
 console.log(JSON.stringify(summary, null, 2));
 if (!records.length || errors.length || warnings.length) process.exitCode = 1;
