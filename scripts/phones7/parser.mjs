@@ -27,3 +27,153 @@ export function parseBrandOptions(html, rootUrl, country) {
 
 export function findNextPageUrl(html,currentUrl,pageNumber){const $=cheerio.load(html),currentPath=new URL(currentUrl).pathname.replace(/\/page\/\d+\/?$/,"").replace(/\/+$/,""),expected=currentPath+"/page/"+pageNumber+"/";let found=null;$("a[href]").each((_,n)=>{const href=trusted($(n).attr("href"),currentUrl);if(!href)return;const u=new URL(href);if(u.pathname===expected)found=u.toString()});return found}
 export function parseBrandListing(html,pageUrl,c){const $=cheerio.load(html);if(!new URL(pageUrl).pathname.startsWith("/"+c.path+"/"))throw Error("LISTING_OUTSIDE_COUNTRY");const products=[];$("article.aps-products").each((_,n)=>{const x=card($,pageUrl,c,$(n));if(x)products.push(x)});const label=$(".phpaggey1").first().text().replace(/\s+/g," ").trim(),pm=normalizeDigits(label).match(/صفحة\s*(\d+)\s*من\s*(\d+)/u),count=normalizeDigits($(".shrright9m").first().text()).match(/(\d+)\s*(?:هاتف|موبايل|جوال)/u),links=[];$("a[href]").each((_,n)=>{const href=trusted($(n).attr("href"),pageUrl);if(!href)return;const u=new URL(href),base=new URL(pageUrl).pathname.replace(/\/page\/\d+\/?$/,"").replace(/\/+$/,"");if(u.origin==="https://phones7.com"&&u.pathname.startsWith(base+"/page/")&&!u.search)links.push(u.toString())});return{pageNumber:pm?Number(pm[1]):1,totalPages:pm?Number(pm[2]):null,declaredProductCount:count?Number(count[1]):null,products,pageLinks:links}}
+
+
+const MARKET_CURRENCY = {
+  EG: /جنيه\\s*مصري|جنيه|EGP/i,
+  SA: /ريال\\s*سعودي|ريال|SAR/i,
+  AE: /درهم\\s*اماراتي|درهم\\s*إماراتي|درهم|AED/i
+};
+const MARKET_PAGE_PATH = { EG: "/eg/prices/", SA: "/sa/prices/", AE: "/uae/prices/" };
+
+function marketPrice(text, country) {
+  const normalized = normalizeDigits(String(text || "")).replace(/[٬،]/g, ",").replace(/٫/g, ".");
+  const currency = MARKET_CURRENCY[country.code];
+  const match = currency.exec(normalized);
+  if (!match) return { price: null, previousPrice: null };
+  const before = normalized.slice(0, match.index);
+  const after = normalized.slice(match.index + match[0].length);
+  const beforeMatches = [...before.matchAll(/(\\d[\\d,\\s]*(?:\\.\\d+)?)/g)];
+  const afterMatch = after.match(/^\\s*(\\d[\\d,\\s]*(?:\\.\\d+)?)/);
+  const parse = value => {
+    if (!value) return null;
+    const n = Number(value.replace(/[\\s,]/g, ""));
+    return Number.isFinite(n) && n > 0 && n <= 2000000 ? n : null;
+  };
+  return {
+    price: parse(beforeMatches.at(-1)?.[1] || ""),
+    previousPrice: parse(afterMatch?.[1] || "")
+  };
+}
+
+function marketVariant(text) {
+  const s = normalizeDigits(String(text || "")).replace(/\\s+/g, " ").trim();
+  const pick = patterns => {
+    for (const pattern of patterns) {
+      const m = s.match(pattern);
+      if (m) return m[1].trim();
+    }
+    return null;
+  };
+  const ram = pick([/(?:ram|الرام)\\s*[:：]?\\s*(\\d{1,3})\\s*(?:gb|جيجا|جيجابايت)?/i]);
+  const storage = pick([/(?:internal memory|storage|الذاكرة الداخلية|الذاكرة)\\s*[:：]?\\s*(\\d{1,4})\\s*(?:gb|جيجا|جيجابايت)?/i]);
+  const color = pick([/(?:color|اللون)\\s*[:：]?\\s*([^\\n|]+?)(?=\\s+(?:other specs|مواصفات اخرى)\\s*[:：]?|$)/i]);
+  const other = pick([/(?:other specs|مواصفات اخرى)\\s*[:：]?\\s*([^\\n|]+)/i]);
+  return { ramGb: ram ? Number(ram) : null, storageGb: storage ? Number(storage) : null, color: color?.trim() || null, otherSpecs: other?.trim() || null };
+}
+
+function trustedMarketUrl(href, base) {
+  try {
+    const u = new URL(href, base);
+    if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) return null;
+    return u.toString();
+  } catch { return null; }
+}
+
+function productSlugFromMarketUrl(href, country) {
+  try {
+    const u = new URL(href);
+    if (u.hostname !== "phones7.com" || u.protocol !== "https:") return null;
+    const prefix = `/${country.path}/prices/`;
+    if (!u.pathname.startsWith(prefix)) return null;
+    const slug = u.pathname.slice(prefix.length).replace(/\\/+$/, "").split("/").at(-1);
+    if (!slug || !slug.includes("-price-in-")) return null;
+    return slug;
+  } catch { return null; }
+}
+
+export function findNextMarketPageUrl(html, currentUrl, pageNumber, country) {
+  const $ = cheerio.load(html);
+  const expected = MARKET_PAGE_PATH[country.code] + "page/" + pageNumber + "/";
+  let found = null;
+  $("a[href]").each((_, node) => {
+    const href = trusted($(node).attr("href"), currentUrl);
+    if (!href) return;
+    const u = new URL(href);
+    if (u.hostname === "phones7.com" && u.pathname === expected && !u.search) found = u.toString();
+  });
+  return found;
+}
+
+export function parseMarketPriceIndex(html, pageUrl, country) {
+  const $ = cheerio.load(html);
+  const expectedPrefix = MARKET_PAGE_PATH[country.code];
+  if (!new URL(pageUrl).pathname.startsWith(expectedPrefix)) throw Error("MARKET_INDEX_OUTSIDE_COUNTRY");
+  const headings = $("h2.entry-title, h2").toArray();
+  const phones = [];
+  const seen = new Set();
+  for (const heading of headings) {
+    const h = $(heading);
+    const anchor = h.find("a[href]").first();
+    const href = trusted(anchor.attr("href"), pageUrl);
+    const slug = href ? productSlugFromMarketUrl(href, country) : null;
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+
+    let block = h.parent();
+    for (let depth = 0; depth < 8; depth++) {
+      const parent = block.parent();
+      if (!parent.length || parent.find("h2.entry-title, h2").length > 1) break;
+      block = parent;
+    }
+    const blockText = block.text().replace(/\\s+/g, " ").trim();
+    const historyLinks = block.find('a[href*="/pricehistory/"]').toArray();
+    const offers = [];
+    const usedHistory = new Set();
+    for (const historyNode of historyLinks) {
+      const historyUrl = trustedMarketUrl($(historyNode).attr("href"), pageUrl);
+      if (!historyUrl || usedHistory.has(historyUrl)) continue;
+      usedHistory.add(historyUrl);
+      let offerNode = $(historyNode).parent();
+      let offerText = offerNode.text().replace(/\\s+/g, " ").trim();
+      for (let depth = 0; depth < 7 && offerNode.length && offerNode[0] !== block[0]; depth++) {
+        if (MARKET_CURRENCY[country.code].test(offerText)) break;
+        offerNode = offerNode.parent();
+        offerText = offerNode.text().replace(/\\s+/g, " ").trim();
+      }
+      const parsedPrice = marketPrice(offerText, country);
+      if (!parsedPrice.price) continue;
+      const variant = marketVariant(offerText);
+      const storeAnchor = offerNode.find("a[href]").toArray().map(n => $(n)).find(a => {
+        const u = trustedMarketUrl(a.attr("href"), pageUrl);
+        return u && u !== historyUrl && !productSlugFromMarketUrl(u, country) && !u.includes("/pricehistory/");
+      });
+      const storeUrl = storeAnchor ? trustedMarketUrl(storeAnchor.attr("href"), pageUrl) : null;
+      const storeName = storeAnchor ? storeAnchor.text().replace(/\\s+/g, " ").trim().replace(/^(?:اذهب\\s+لمتجر|go\\s+to)\\s*/i, "") : null;
+      const variantKey = [variant.ramGb || "", variant.storageGb || "", variant.color || ""].join("|");
+      offers.push({
+        countryCode: country.code, sourceSlug: slug, sourceTitle: anchor.text().replace(/\\s+/g, " ").trim(),
+        sourceUrl: href, marketIndexUrl: pageUrl, variantKey, ...variant,
+        storeName: storeName || null, storeUrl, priceHistoryUrl: historyUrl,
+        price: parsedPrice.price, previousPrice: parsedPrice.previousPrice, currency: country.currency,
+        offerText, priceFreshnessStatus: "unverified"
+      });
+    }
+    const specsUrl = block.find('a[href]').toArray().map(n => $(n)).map(a => trusted(a.attr("href"), pageUrl)).find(u => u && /\\/(?:[^/]+)\\/$/.test(new URL(u).pathname) && !u.includes("/pricehistory/") && !productSlugFromMarketUrl(u, country)) || null;
+    phones.push({
+      countryCode: country.code, sourceSlug: slug, sourceTitle: anchor.text().replace(/\\s+/g, " ").trim(),
+      sourceUrl: href, marketIndexUrl: pageUrl, hasStoreOffers: offers.length > 0,
+      offerCount: offers.length, catalogStatus: offers.length ? "offers_listed" : /لا يوجد اسعار|no prices|لا توجد اسعار/i.test(blockText) ? "no_store_offers" : "no_offer_links_found",
+      specsUrl, offers
+    });
+  }
+  const paginationLinks = [];
+  $("a[href]").each((_, node) => {
+    const href = trusted($(node).attr("href"), pageUrl);
+    if (!href) return;
+    const u = new URL(href);
+    if (u.hostname === "phones7.com" && u.pathname.startsWith(expectedPrefix + "page/")) paginationLinks.push(u.pathname);
+  });
+  const pageNums = paginationLinks.map(p => Number(p.match(/\\/page\\/(\\d+)\\//)?.[1])).filter(Number.isFinite);
+  return { phones, offers: phones.flatMap(p => p.offers), pageNumber: Number(new URL(pageUrl).pathname.match(/\\/page\\/(\\d+)\\//)?.[1] || 1), maxLinkedPage: pageNums.length ? Math.max(...pageNums) : null };
+}
