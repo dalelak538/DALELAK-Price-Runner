@@ -17,6 +17,7 @@ The daily GitHub Actions workflow runs at 02:17 UTC and can also be started manu
 - Discovers each market's brands from its country landing-page dropdown (`select#cat`, preferring `select#cat.phs7-postform`), then follows the brand listing pagination.
 - Parses `article.aps-products`, `p.phshpr strong` / `p.phshpr55 strong`, and `span.ostcurrency`.
 - Preserves single prices and ranges, rejects cross-market currencies, marks stale prices, and does not guess ambiguous RAM/storage.
+- The run summary reports crawl completeness separately from source-price freshness (`freshPriceRecords`, `staleRecords`, `freshnessRatePct`, and `freshnessStatus`). A successful complete crawl does not mean every source price is fresh; consumers must exclude records marked `isSourcePriceStale: true` from current-price displays.
 - Checks `robots.txt` (fails closed if unavailable except HTTP 404/410), uses sequential requests at a minimum 2.5-second interval, and honors `Retry-After` for bounded transient retries.
 - Stops on HTTP 403 or 429. No proxy, identity rotation, CAPTCHA bypass, private API, or access-control evasion.
 - No Turso, Cloudflare, production database, private catalog, or secrets are included.
