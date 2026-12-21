@@ -152,7 +152,7 @@ export function parseMarketPriceIndex(html, pageUrl, country) {
       const storeName = storeAnchor ? storeAnchor.text().replace(/\\s+/g, " ").trim().replace(/^(?:اذهب\\s+لمتجر|go\\s+to)\\s*/i, "") : null;
       const variantKey = [variant.ramGb || "", variant.storageGb || "", variant.color || ""].join("|");
       offers.push({
-        countryCode: country.code, sourceSlug: slug, sourceTitle: anchor.text().replace(/\\s+/g, " ").trim(),
+        countryCode: country.code, sourceSlug: slug.replace(country.priceSuffix, ""), sourceTitle: anchor.text().replace(/\\s+/g, " ").trim(),
         sourceUrl: href, marketIndexUrl: pageUrl, variantKey, ...variant,
         storeName: storeName || null, storeUrl, priceHistoryUrl: historyUrl,
         price: parsedPrice.price, previousPrice: parsedPrice.previousPrice, currency: country.currency,
@@ -235,6 +235,9 @@ export function parsePhoneMarketDetail(html, detailUrl, country) {
       versions.push({ ...v, label: text.slice(0, 500) });
     }
   });
+  for (const offer of offers) {
+    if (offer.ramGb || offer.storageGb || offer.color) versions.push({ ramGb: offer.ramGb, storageGb: offer.storageGb, color: offer.color, otherSpecs: offer.otherSpecs, label: offer.variantKey });
+  }
   const uniqueVersions = [...new Map(versions.map(v => [[v.ramGb,v.storageGb,v.color].join("|"),v])).values()];
   return {
     title, detailUrl, countryCode: country.code,
