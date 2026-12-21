@@ -67,7 +67,7 @@ function marketVariant(text) {
   };
   const ram = pick([/(?:ram|الرام)\s*[:：]?\s*(\d{1,3})\s*(?:gb|جيجا|جيجابايت)?/i]);
   const storage = pick([/(?:internal memory|storage|الذاكرة الداخلية|الذاكرة)\s*[:：]?\s*(\d{1,4})\s*(?:gb|جيجا|جيجابايت)?/i]);
-  const color = pick([/(?:color|اللون)\s*[:：]?\s*(.+?)(?=\s+(?:other specs|مواصفات اخرى|go\s+to|اذهب|price\s+history|كان\s+كام|\d[\d,.]*\s*(?:EGP|جنيه|ريال|درهم))|$)/i]);
+  const color = pick([/(?:color|اللون)\s*[:：]?\s*(.+?)(?=\s*(?:other specs|مواصفات اخرى|go\s+to|اذهب|price\s+history|كان\s+كام|\d[\d,.]*\s*(?:EGP|جنيه|ريال|درهم))|$)/i]);
   const other = pick([/(?:other specs|مواصفات اخرى)\s*[:：]?\s*([^\n|]+)/i]);
   return { ramGb: ram ? Number(ram) : null, storageGb: storage ? Number(storage) : null, color: color?.trim() || null, otherSpecs: other?.trim() || null };
 }
