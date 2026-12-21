@@ -1,39 +1,27 @@
-name: Phones7 daily market-price collection
+name: Phones7 legacy parser validation (no scheduled production sync)
 on:
   push:
     branches:
       - main
-      - feat/phones7-daily-runner
   pull_request:
     branches:
       - main
-  schedule:
-    - cron: "17 2 * * *"
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: phones7-daily-collection
+  group: phones7-parser-validation
   cancel-in-progress: false
 jobs:
-  collect:
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
-      - run: npm install --no-audit --no-fund
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm test
-      - run: npm start
-        env:
-          PHONES7_DELAY_MS: "2500"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: phones7-market-prices-${{ github.run_id }}
-          path: output/
-          if-no-files-found: warn
-          retention-days: 14
