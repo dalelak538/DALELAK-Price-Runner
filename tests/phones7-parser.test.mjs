@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBrandOptions, parseBrandListing, findNextPageUrl } from "../scripts/phones7/parser.mjs";
+import { parseBrandOptions, parseBrandListing, findNextPageUrl, parseMarketPriceIndex, findNextMarketPageUrl, parsePhoneMarketDetail } from "../scripts/phones7/parser.mjs";
 const AE={code:"AE",path:"uae",currency:"AED",rootSlug:"phones-prices-in-uae"};
 const SA={code:"SA",path:"sa",currency:"SAR",rootSlug:"phones-prices-in-saudi-arabia"};
 const card=(title,slug,price,currency,variant)=>'<article class="aps-products"><h2 class="entry-title"><a href="https://phones7.com/'+slug+'/">'+title+'</a></h2><p class="phshpr55"><strong>'+price+'</strong><span class="ostcurrency">'+currency+'</span></p><p>'+variant+'</p></article>';
@@ -39,4 +39,18 @@ test("finds subsequent pages relative to the brand root, not the current page",(
 test("preserves decimal prices instead of concatenating digits",()=>{
  const x=parseBrandListing(card("Phone","phone","1,299.99","درهم اماراتي","متوسط سعر السوق 8 جيجا رام - 256 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
  assert.equal(x.priceMin,1299.99);assert.equal(x.priceMax,1299.99);
+});
+
+
+test("parses every market-index phone and keeps store offers and pagination",()=>{
+ const html='<main><section class="phone"><h2 class="entry-title"><a href="https://phones7.com/eg/prices/honor-50-lite-price-in-egypt/">Honor 50 Lite</a></h2><div class="version"><p>Ram: 8 GB</p><p>Internal Memory: 128 GB</p><p>Color: Blue</p><div class="offer"><p>7199 EGP 7200-0%</p><a href="https://dream2000.com/honor">Go to Dream2000</a><a href="https://phones7.com/eg/pricehistory/honor-50-lite-price-in-dream2000-egypt-en/">price history</a></div></div></section><a href="/eg/prices/page/2/">Show more</a></main>';
+ const x=parseMarketPriceIndex(html,"https://phones7.com/eg/prices/",{code:"EG",path:"eg",currency:"EGP",priceSuffix:"-price-in-egypt"}); 
+ assert.equal(x.phones.length,1);assert.equal(x.phones[0].sourceSlug,"honor-50-lite");assert.equal(x.offers.length,1);assert.equal(x.offers[0].price,7199);assert.equal(x.offers[0].ramGb,8);assert.equal(x.offers[0].storageGb,128);assert.equal(x.offers[0].color,"Blue");
+ assert.equal(findNextMarketPageUrl(html,"https://phones7.com/eg/prices/",2,{code:"EG"}),"https://phones7.com/eg/prices/page/2/");
+});
+
+test("parses per-phone detail page offers without collapsing variants",()=>{
+ const html='<main><h1>Honor 50 Lite</h1><section class="variant"><h2>Honor 50 Lite 8/128</h2><p>Ram: 8 GB</p><p>Internal Memory: 128 GB</p><p>Color: Blue</p><div class="offer"><p>7199 EGP 7200-0%</p><a href="https://dream2000.com/honor">Go to Dream2000</a><a href="https://phones7.com/eg/pricehistory/honor-50-lite-price-in-dream2000-egypt-en/">price history</a></div></section></main>';
+ const x=parsePhoneMarketDetail(html,"https://phones7.com/eg/prices/honor-50-lite-price-in-egypt/",{code:"EG",path:"eg",currency:"EGP",priceSuffix:"-price-in-egypt"});
+ assert.equal(x.offers.length,1);assert.equal(x.offers[0].price,7199);assert.equal(x.offers[0].ramGb,8);assert.equal(x.offers[0].storageGb,128);assert.equal(x.offers[0].color,"Blue");
 });
