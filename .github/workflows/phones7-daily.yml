@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/phones7-daily-runner
+      - fix/phones7-variant-text-safe
   pull_request:
     branches:
       - main
