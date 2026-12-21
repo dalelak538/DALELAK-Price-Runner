@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBrandOptions, parseBrandListing } from "../scripts/phones7/parser.mjs";
+import { parseBrandOptions, parseBrandListing, findNextPageUrl } from "../scripts/phones7/parser.mjs";
 const AE={code:"AE",path:"uae",currency:"AED",rootSlug:"phones-prices-in-uae"};
 const SA={code:"SA",path:"sa",currency:"SAR",rootSlug:"phones-prices-in-saudi-arabia"};
 const card=(title,slug,price,currency,variant)=>'<article class="aps-products"><h2 class="entry-title"><a href="https://phones7.com/'+slug+'/">'+title+'</a></h2><p class="phshpr55"><strong>'+price+'</strong><span class="ostcurrency">'+currency+'</span></p><p>'+variant+'</p></article>';
@@ -25,6 +25,13 @@ test("marks stale prices and ignores external product links",()=>{
  const stale=parseBrandListing(card("M14","m14","339","درهم اماراتي","السعر قديم غير محدث 4 جيجا رام - 64 جيجا ذاكرة داخلية"),"https://phones7.com/uae/samsung/",AE).products[0];
  assert.equal(stale.isSourcePriceStale,true);
  assert.equal(parseBrandListing('<article class="aps-products"><h2 class="entry-title"><a href="https://evil.test/p">Phone</a></h2></article>',"https://phones7.com/uae/samsung/",AE).products.length,0);
+});
+
+test("finds subsequent pages relative to the brand root, not the current page",()=>{
+ const page2="https://phones7.com/eg/samsung-mobiles-prices-in-egypt/page/2/";
+ const html='<a href="/eg/samsung-mobiles-prices-in-egypt/page/3/">الجوالات التالية</a><a href="/eg/samsung-mobiles-prices-in-egypt/page/1/">الجوالات السابقة</a>';
+ assert.equal(findNextPageUrl(html,page2,3),"https://phones7.com/eg/samsung-mobiles-prices-in-egypt/page/3/");
+ assert.equal(findNextPageUrl(html,page2,4),null);
 });
 
 test("preserves decimal prices instead of concatenating digits",()=>{
