@@ -3,13 +3,13 @@ import path from "node:path";
 import * as cheerio from "cheerio";
 import { ORIGIN, COUNTRIES } from "./phones7/config.mjs";
 import { createClient } from "./phones7/network.mjs";
-import { parseBrandOptions, parseBrandListing, findNextPageUrl } from "./phones7/parser.mjs";
+import { parseBrandOptions, parseBrandListing, findNextPageUrl, parseMarketPriceIndex, findNextMarketPageUrl } from "./phones7/parser.mjs";
 
 const outputDir = path.resolve(process.env.OUTPUT_DIR || "output");
 const delayMs = Math.max(2500, Number.parseInt(process.env.PHONES7_DELAY_MS || "2500", 10) || 2500);
 const maxBrands = Math.max(0, Number.parseInt(process.env.PHONES7_MAX_BRANDS_PER_COUNTRY || "0", 10) || 0);
 const startedAt = new Date().toISOString();
-const errors = [], warnings = [], results = [];
+const errors = [], warnings = [], results = [], marketPhones = [], marketOffers = [];
 let client;
 const get = url => client.get(url);
 function isHardStop(error) { return /403|429|ROBOTS_DISALLOW/.test(String(error)); }
@@ -17,6 +17,27 @@ const nextPageUrl = findNextPageUrl;
 try {
   client = await createClient(delayMs);
   for (const country of COUNTRIES) {
+    const marketRoot = ORIGIN + "/" + country.path + "/prices/";
+    console.log("[runner] Crawling complete market price index " + country.code + " from " + marketRoot);
+    let marketUrl = marketRoot, marketPage = 1, marketComplete = true;
+    const marketVisited = new Set();
+    while (marketUrl && marketPage <= 100) {
+      if (marketVisited.has(marketUrl)) { marketComplete = false; warnings.push({ countryCode: country.code, phase: "market_index", error: "MARKET_PAGINATION_CYCLE" }); break; }
+      marketVisited.add(marketUrl);
+      try {
+        const html = await get(marketUrl);
+        const parsed = parseMarketPriceIndex(html, marketUrl, country);
+        if (!parsed.phones.length) { marketComplete = false; warnings.push({ countryCode: country.code, phase: "market_index", url: marketUrl, error: "NO_MARKET_INDEX_PHONES" }); break; }
+        marketPhones.push(...parsed.phones); marketOffers.push(...parsed.offers);
+        console.log(JSON.stringify({ phase: "market_index", country: country.code, page: marketPage, phones: parsed.phones.length, offers: parsed.offers.length, maxLinkedPage: parsed.maxLinkedPage }));
+        marketUrl = findNextMarketPageUrl(html, marketUrl, marketPage + 1, country); marketPage++;
+      } catch (error) {
+        marketComplete = false; errors.push({ countryCode: country.code, phase: "market_index", url: marketUrl, error: String(error) });
+        if (isHardStop(error)) throw error; break;
+      }
+    }
+    if (marketPage > 100) { marketComplete = false; warnings.push({ countryCode: country.code, phase: "market_index", error: "MARKET_PAGE_LIMIT_REACHED" }); }
+    if (!marketComplete) warnings.push({ countryCode: country.code, phase: "market_index", error: "MARKET_INDEX_INCOMPLETE" });
     console.log("[runner] Discovering " + country.code + " brands from " + country.rootPath);
     const rootUrl = ORIGIN + country.rootPath;
     const rootHtml = await get(rootUrl);
@@ -72,6 +93,19 @@ for (const item of results) {
   if (!previous || (previous.isSourcePriceStale === true && item.isSourcePriceStale !== true)) deduped.set(key, item);
 }
 const records = [...deduped.values()].sort((a, b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug));
+const phoneMap = new Map();
+for (const phone of marketPhones) {
+  const key = phone.countryCode + "|" + phone.sourceSlug;
+  const prior = phoneMap.get(key);
+  if (!prior || phone.offerCount > prior.offerCount) phoneMap.set(key, phone);
+}
+const allMarketPhones = [...phoneMap.values()].sort((a,b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug));
+const offerMap = new Map();
+for (const offer of marketOffers) {
+  const key = [offer.countryCode, offer.sourceSlug, offer.variantKey, offer.storeUrl || offer.storeName || "", offer.priceHistoryUrl].join("|");
+  if (!offerMap.has(key)) offerMap.set(key, offer);
+}
+const allMarketOffers = [...offerMap.values()].sort((a,b) => a.countryCode.localeCompare(b.countryCode) || a.sourceSlug.localeCompare(b.sourceSlug) || a.variantKey.localeCompare(b.variantKey));
 const countryStatus = Object.fromEntries(COUNTRIES.map(country => {
   const countryRecords = records.filter(record => record.countryCode === country.code);
   const validPriceRecords = countryRecords.filter(record => record.currency === country.currency && Number.isFinite(record.priceMin) && Number.isFinite(record.priceMax));
@@ -96,6 +130,16 @@ const summary = {
   records: records.length,
   byCountry: Object.fromEntries(COUNTRIES.map(c => [c.code, records.filter(r => r.countryCode === c.code).length])),
   countryStatus,
+  marketIndex: {
+    phones: allMarketPhones.length,
+    offers: allMarketOffers.length,
+    phonesWithoutStoreOffers: allMarketPhones.filter(p => !p.hasStoreOffers).length,
+    byCountry: Object.fromEntries(COUNTRIES.map(c => [c.code, {
+      phones: allMarketPhones.filter(p => p.countryCode === c.code).length,
+      offers: allMarketOffers.filter(o => o.countryCode === c.code).length,
+      phonesWithoutStoreOffers: allMarketPhones.filter(p => p.countryCode === c.code && !p.hasStoreOffers).length
+    }]))
+  },
   staleLabelRecords: records.filter(r => r.isSourcePriceStale === true).length,
   unverifiedPriceRecords: records.filter(r => r.currency && Number.isFinite(r.priceMin) && Number.isFinite(r.priceMax) && r.isSourcePriceStale === null).length,
   priceFreshnessStatus: "unverified",
@@ -106,6 +150,8 @@ const summary = {
 };
 await fs.mkdir(outputDir, { recursive: true });
 await fs.writeFile(path.join(outputDir, "phones7_market_prices.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, records }, null, 2) + "\n");
+await fs.writeFile(path.join(outputDir, "phones7_market_catalog.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, phones: allMarketPhones }, null, 2) + "\n");
+await fs.writeFile(path.join(outputDir, "phones7_market_offers.json"), JSON.stringify({ generatedAt: startedAt, source: ORIGIN, offers: allMarketOffers }, null, 2) + "\n");
 await fs.writeFile(path.join(outputDir, "run-summary.json"), JSON.stringify(summary, null, 2) + "\n");
 console.log(JSON.stringify(summary, null, 2));
 if (!records.length || errors.length || warnings.length) process.exitCode = 1;
