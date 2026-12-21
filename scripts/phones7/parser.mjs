@@ -137,7 +137,7 @@ export function parseMarketPriceIndex(html, pageUrl, country) {
       let offerNode = $(historyNode).parent();
       let offerText = offerNode.text().replace(/\\s+/g, " ").trim();
       for (let depth = 0; depth < 7 && offerNode.length && offerNode[0] !== block[0]; depth++) {
-        if (MARKET_CURRENCY[country.code].test(offerText)) break;
+        if (MARKET_CURRENCY[country.code].test(offerText) && /(?:ram|الرام)\\s*[:：]?\\s*\\d/i.test(offerText) && /(?:internal memory|storage|الذاكرة الداخلية|الذاكرة)\\s*[:：]?\\s*\\d/i.test(offerText)) break;
         offerNode = offerNode.parent();
         offerText = offerNode.text().replace(/\\s+/g, " ").trim();
       }
@@ -161,7 +161,7 @@ export function parseMarketPriceIndex(html, pageUrl, country) {
     }
     const specsUrl = block.find('a[href]').toArray().map(n => $(n)).map(a => trusted(a.attr("href"), pageUrl)).find(u => u && /\\/(?:[^/]+)\\/$/.test(new URL(u).pathname) && !u.includes("/pricehistory/") && !productSlugFromMarketUrl(u, country)) || null;
     phones.push({
-      countryCode: country.code, sourceSlug: slug, sourceTitle: anchor.text().replace(/\\s+/g, " ").trim(),
+      countryCode: country.code, sourceSlug: slug.replace(country.priceSuffix, ""), marketSlug: slug, sourceTitle: anchor.text().replace(/\\s+/g, " ").trim(),
       sourceUrl: href, marketIndexUrl: pageUrl, hasStoreOffers: offers.length > 0,
       offerCount: offers.length, catalogStatus: offers.length ? "offers_listed" : /لا يوجد اسعار|no prices|لا توجد اسعار/i.test(blockText) ? "no_store_offers" : "no_offer_links_found",
       specsUrl, offers
